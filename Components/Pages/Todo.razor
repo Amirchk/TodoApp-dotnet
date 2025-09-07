@@ -1,0 +1,108 @@
+@page "/todo"
+@rendermode InteractiveServer
+@inject HttpClient Http
+@using System.Net.Http.Json
+
+<div class="container mt-4" style="max-width: 600px;">
+    
+    <h3 class="mb-3">My To-Do List (Connected)</h3>
+
+    <!-- 
+        The EditForm now calls an async method to handle the submission.
+    -->
+    <EditForm Model="@this" OnValidSubmit="HandleTaskSubmit">
+        <div class="input-group mb-3">
+            <InputText @bind-Value="newTaskTitle" class="form-control" placeholder="What needs to be done?" aria-label="New task" />
+            <button type="submit" class="btn btn-primary">Add Task</button>
+        </div>
+    </EditForm>
+
+    <!-- Display a loading message while fetching data -->
+    @if (tasks == null)
+    {
+        <p><em>Loading tasks from the backend...</em></p>
+    }
+    else if (tasks.Any())
+    {
+        <ul class="list-group shadow-sm">
+            @foreach (var task in tasks)
+            {
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    @task.Title
+                    <button class="btn btn-sm btn-outline-danger" @onclick="() => RemoveTask(task.Id)">
+                        Remove
+                    </button>
+                </li>
+            }
+        </ul>
+    }
+    else
+    {
+        <p class="text-muted">No tasks yet. Add one above!</p>
+    }
+
+</div>
+
+@code {
+    // This class represents our Todo item. In a larger app, this would be in its own file.
+    public class TodoItem
+    {
+        public long Id { get; set; }
+        public string? Title { get; set; }
+        public bool IsCompleted { get; set; }
+    }
+
+    // The list is now nullable to represent a "loading" state before data is fetched.
+    private List<TodoItem>? tasks;
+
+    // This string will be bound to the input field for the new task's title.
+    private string newTaskTitle = string.Empty;
+
+    // This lifecycle method runs when the component is initialized.
+    // We use it to load the initial data from our backend API.
+    protected override async Task OnInitializedAsync()
+    {
+        tasks = await Http.GetFromJsonAsync<List<TodoItem>>("api/todo");
+    }
+
+    // This method is now async and handles sending the new task to the backend.
+    private async Task HandleTaskSubmit()
+    {
+        if (!string.IsNullOrWhiteSpace(newTaskTitle) && tasks != null)
+        {
+            var newItem = new TodoItem { Title = newTaskTitle };
+
+            // Send a POST request to our API to create the new task.
+            var response = await Http.PostAsJsonAsync("api/todo", newItem);
+
+            if (response.IsSuccessStatusCode)
+            {
+                // If successful, read the created item from the response and add it to our list.
+                var createdTask = await response.Content.ReadFromJsonAsync<TodoItem>();
+                if(createdTask != null)
+                {
+                    tasks.Add(createdTask);
+                }
+                newTaskTitle = string.Empty; // Clear the input field.
+            }
+            // Note: A real-world app should include robust error handling.
+        }
+    }
+
+    // This method now sends a DELETE request to the backend.
+    private async Task RemoveTask(long taskId)
+    {
+        var response = await Http.DeleteAsync($"api/todo/{taskId}");
+
+        if (response.IsSuccessStatusCode && tasks != null)
+        {
+            // If the delete was successful on the backend, remove the task from the local list.
+            var taskToRemove = tasks.FirstOrDefault(t => t.Id == taskId);
+            if (taskToRemove != null)
+            {
+                tasks.Remove(taskToRemove);
+            }
+        }
+    }
+}
+
